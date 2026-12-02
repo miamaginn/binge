@@ -102,10 +102,10 @@ function globalStats(id) {
   const st = S.stats[id];
   return st && st.avg != null && st.count >= MIN_RATINGS ? st : null;
 }
-// "Everyone" score tile; below the minimum it says how many ratings it has so far
+// "Everyone" score tile; below the minimum it just says there aren't enough ratings yet
 function everyoneTile(n) {
   if (n.all) return `<div class="tile"><span class="tile-label">Everyone (${n.all.count})</span><span class="tile-num">${fmt(n.all.avg)}</span>${stars(n.all.avg, { size: "sm" })}</div>`;
-  return `<div class="tile" title="An overall score appears once ${MIN_RATINGS} people have rated this show"><span class="tile-label">Everyone</span><span class="tile-num">–</span><span class="small muted">${n.allCount} of ${MIN_RATINGS} ratings</span></div>`;
+  return `<div class="tile" title="An overall score appears once ${MIN_RATINGS} people have rated this show"><span class="tile-label">Everyone</span><span class="tile-num">–</span><span class="small muted">Not enough ratings yet</span></div>`;
 }
 
 // friend + everyone numbers for one show
@@ -119,7 +119,6 @@ function showNumbers(id) {
     friendAvg: avg(fScores),
     friendRated: fScores.length,
     all: globalStats(id), // null until MIN_RATINGS people have rated it
-    allCount: S.stats[id]?.count || 0,
   };
 }
 
