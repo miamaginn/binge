@@ -52,7 +52,7 @@ h1, h2, .brand { font-family: "Bricolage Grotesque", Inter, sans-serif; letter-s
   background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--bg);
 }
 .me-btn { text-decoration: none; }
-.signed-out .me-btn, .signed-out .tabbar { display: none; }
+.signed-out .tabbar, .on-join .me-btn { display: none; }
 .demo-ribbon { background: #3b2a10; color: #ffd68a; text-align: center; font-size: 12px; padding: 5px 12px; }
 
 main { max-width: 680px; margin: 0 auto; padding: 16px 16px calc(var(--tabbar) + var(--safe-b) + 28px); }
@@ -360,3 +360,12 @@ body.is-dragging, body.is-dragging * { user-select: none; -webkit-user-select: n
 .share-row .rec-btn { flex: 1; width: auto; }
 .share-row .share-btn:only-child { flex: 1; }
 .shared-show { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+
+/* ── browsing without an account ── */
+.guest-hero { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tile-cta { text-decoration: none; border-style: dashed; color: var(--muted); }
+.tile-cta .tile-num { color: var(--accent); }
+.join-cta { text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.join-cta .h2 { margin: 0; }
+.join-cta p { margin: 0; }
+.auth .back { margin-top: 4px; }

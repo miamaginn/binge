@@ -232,6 +232,8 @@ async function markRecsSeen() {
 }
 
 async function loadCatalog() {
+  if (S.catalogLoading) return;
+  S.catalogLoading = true;
   try {
     const cached = await S.store.cachedShows();
     addShows(cached);
@@ -245,13 +247,15 @@ async function loadCatalog() {
     if (++n % 6 === 0) render();
   });
   S.starterLoading = false;
-  if (S.store.seedDemo(starters)) await refreshSocial();
+  S.starters = starters;
+  if (S.store.seedDemo(starters) && S.me) await refreshSocial();
   render();
   refreshStats();
 }
 
 async function afterSignIn() {
   S.people.set(S.me.id, S.me);
+  if (S.starters) S.store.seedDemo(S.starters); // demo: pretend friends' opinions + recommendations
   await refreshSocial();
   loadCatalog();
 }
@@ -264,12 +268,13 @@ function viewAuth() {
   const emojis = ["📺", "🍿", "🎬", "🛋️", "🦄", "🐸", "🌮", "👾", "🌙", "🔥", "🐱", "🎧"];
   return `
   <section class="auth">
+    <a class="back" href="${esc(S.pendingHash?.startsWith("#/show/") ? S.pendingHash : "#/discover")}">‹ Keep browsing</a>
     <div class="hero">
       <div class="hero-art" aria-hidden="true">📺</div>
       <h1>${esc(APP_NAME)}</h1>
       <p>Log every show you watch, rank it season by season, and see what your friends really thought.</p>
     </div>
-    ${pendingShow ? `<div class="card shared-show">${poster(pendingShow, "sm")}<div class="grow"><b>Someone shared ${esc(pendingShow.name)} with you</b><div class="muted small">${esc(showMeta(pendingShow))} · ${demo ? "make a profile" : "sign up or sign in"} to see ratings and log it.</div></div></div>` : ""}
+    ${pendingShow ? `<div class="card shared-show">${poster(pendingShow, "sm")}<div class="grow"><b>${demo ? "Make a profile" : "Sign up or sign in"} to rate ${esc(pendingShow.name)}</b><div class="muted small">${esc(showMeta(pendingShow))} · you'll go right back to it.</div></div></div>` : ""}
     ${demo ? `<div class="note">🧪 <b>Demo mode.</b> Your profile and ratings are saved on this device only, and a few pretend friends are added so you can try everything. Connect Supabase to use real accounts (see README).</div>` : `
     <div class="seg" role="tablist">
       <button class="${tab === "up" ? "on" : ""}" data-action="auth-tab" data-tab="up">Create account</button>
@@ -380,7 +385,7 @@ function applyFilters(list) {
     (!f.format || s.format === f.format) &&
     (!dec || dec.test(s.year)) &&
     (!f.status || s.status === f.status) &&
-    (!f.friends || S.logs.some((l) => l.showId === s.id && fids.has(l.userId)))
+    (!f.friends || !S.me || S.logs.some((l) => l.showId === s.id && fids.has(l.userId)))
   );
   const sorters = {
     overall: (a, b) => (S.stats[b.id]?.avg ?? -1) - (S.stats[a.id]?.avg ?? -1) || (b.rating || 0) - (a.rating || 0),
@@ -404,6 +409,10 @@ function viewDiscover() {
   const list = applyFilters(base);
   const active = ["genre", "platform", "length", "format", "decade", "status"].filter((k) => f[k]).length + (f.friends ? 1 : 0);
   return `
+  ${!S.me ? `<section class="card guest-hero">
+    <div class="grow"><b>Rank every show, season by season</b><div class="muted small">See what your friends thought and find your next binge.</div></div>
+    <a class="btn small primary" href="#/join" data-action="join">Sign up free</a>
+  </section>` : ""}
   <form class="searchbar" id="searchForm" role="search">
     <input id="searchInput" type="search" placeholder="Search any TV show…" value="${esc(S.search.q)}" autocomplete="off" enterkeyhint="search" />
     ${searching ? `<button type="button" class="btn small ghost" data-action="clear-search">Clear</button>` : ""}
@@ -416,7 +425,7 @@ function viewDiscover() {
     ${select("format", "Format", [["", "Format"], ["limited", "Limited / mini series"], ["series", "Multi-season"]], f.format)}
     ${select("decade", "Released", [["", "Released"], ...DECADES.map((d) => [d.id, d.label])], f.decade)}
     ${select("status", "Status", [["", "Status"], ["finished", "Finished"], ["airing", "New episodes coming"], ["upcoming", "Not out yet"]], f.status)}
-    <button class="filter chip ${f.friends ? "on" : ""}" data-action="toggle-friends-filter" aria-pressed="${f.friends}">👯 Friends watched</button>
+    ${S.me ? `<button class="filter chip ${f.friends ? "on" : ""}" data-action="toggle-friends-filter" aria-pressed="${f.friends}">👯 Friends watched</button>` : ""}
     ${active ? `<button class="filter chip clear" data-action="clear-filters">✕ Clear ${active}</button>` : ""}
   </div>
   <div id="liveResults">
@@ -468,24 +477,11 @@ function viewShow(id) {
   const myScore = mine ? mine.score ?? scoreOf(mine) : null;
   const seasonCount = s.seasons.length;
   const statusText = { finished: "Finished", airing: "New episodes coming", upcoming: "Not out yet" }[s.status];
+  if (!S.me) return viewShowGuest(s, n, statusText);
 
   return `
   <article class="show">
-    <a class="back" href="#/discover" data-action="back">‹ Back</a>
-    <header class="show-head">
-      ${s.imageLg ? `<div class="show-bg" style="background-image:url('${esc(s.imageLg)}')"></div>` : ""}
-      ${poster(s, "lg")}
-      <div class="show-title">
-        <h1>${esc(s.name)}</h1>
-        <div class="muted">${esc(showMeta(s))}</div>
-        <div class="tags">
-          <span class="tag">${s.format === "limited" ? "Limited series" : `${seasonCount} season${seasonCount === 1 ? "" : "s"}`}</span>
-          <span class="tag ${s.status}">${statusText}</span>
-          ${s.runtime ? `<span class="tag">~${s.runtime} min</span>` : ""}
-          ${(s.genres || []).map((g) => `<span class="tag soft">${esc(g)}</span>`).join("")}
-        </div>
-      </div>
-    </header>
+    ${showHead(s, statusText)}
     ${correctionLine(s)}
     ${correctionForm(s)}
 
@@ -554,11 +550,11 @@ function viewShow(id) {
 function correctionLine(s) {
   if (!S.editsOk) return "";
   const last = s.edited?.[s.edited.length - 1];
-  const mineToUndo = last && last.userId === S.me.id;
+  const mineToUndo = last && S.me && last.userId === S.me.id;
   return `<p class="muted small fix-line">
     ${last ? `✏️ Info corrected by ${esc(personName(last.userId))} · ${ago(last.createdAt)}${last.note ? ` · “${esc(last.note)}”` : ""}
       ${mineToUndo ? `· <button class="linkish" data-action="edit-undo" data-id="${esc(last.id)}">Undo</button>` : ""} · ` : ""}
-    ${S.editDraft?.showId === s.id ? "" : `<button class="linkish" data-action="edit-open">✏️ ${last ? "Correct again" : "Wrong info? Suggest a correction"}</button>`}
+    ${!S.me || S.editDraft?.showId === s.id ? "" : `<button class="linkish" data-action="edit-open">✏️ ${last ? "Correct again" : "Wrong info? Suggest a correction"}</button>`}
   </p>`;
 }
 
@@ -598,6 +594,47 @@ function readEditForm() {
   D.format = document.getElementById("editFormat")?.value ?? D.format;
   D.note = document.getElementById("editNote")?.value ?? D.note;
   return D;
+}
+
+function showHead(s, statusText) {
+  const seasonCount = s.seasons.length;
+  return `
+    <a class="back" href="#/discover" data-action="back">‹ Back</a>
+    <header class="show-head">
+      ${s.imageLg ? `<div class="show-bg" style="background-image:url('${esc(s.imageLg)}')"></div>` : ""}
+      ${poster(s, "lg")}
+      <div class="show-title">
+        <h1>${esc(s.name)}</h1>
+        <div class="muted">${esc(showMeta(s))}</div>
+        <div class="tags">
+          <span class="tag">${s.format === "limited" ? "Limited series" : `${seasonCount} season${seasonCount === 1 ? "" : "s"}`}</span>
+          <span class="tag ${s.status}">${statusText}</span>
+          ${s.runtime ? `<span class="tag">~${s.runtime} min</span>` : ""}
+          ${(s.genres || []).map((g) => `<span class="tag soft">${esc(g)}</span>`).join("")}
+        </div>
+      </div>
+    </header>`;
+}
+
+// What signed-out visitors see on a show page
+function viewShowGuest(s, n, statusText) {
+  return `<article class="show">
+    ${showHead(s, statusText)}
+    ${correctionLine(s)}
+    <div class="score-tiles">
+      <div class="tile"><span class="tile-label">Everyone${n.all ? ` (${n.all.count})` : ""}</span><span class="tile-num">${fmt(n.all?.avg)}</span>${stars(n.all?.avg, { size: "sm" })}</div>
+      <a class="tile tile-cta" href="#/join" data-action="join"><span class="tile-label">You</span><span class="tile-num">＋</span><span class="small">Rate it</span></a>
+      <a class="tile tile-cta" href="#/join" data-action="join"><span class="tile-label">Friends</span><span class="tile-num">👯</span><span class="small">See theirs</span></a>
+    </div>
+    ${s.summary ? `<p class="summary">${esc(s.summary)}</p>` : ""}
+    <div class="rec-box share-row"><button class="btn share-btn" data-action="share-show">📤 Share</button></div>
+    <section class="card block join-cta">
+      <h2 class="h2">Rate ${esc(s.name)} season by season</h2>
+      <p class="muted">Make a free account to log what you watch, rank your favorites and see how your friends rated it.</p>
+      <a class="btn primary big" href="#/join" data-action="join">Sign up free</a>
+      <p class="muted small center">Already have an account? <a href="#/join" data-action="join" data-tab="in">Sign in</a></p>
+    </section>
+  </article>`;
 }
 
 function recBanner(showId) {
@@ -727,8 +764,9 @@ document.addEventListener("pointerdown", (e) => {
   (function tick() {
     if (!drag) return;
     const edge = 90, bottomEdge = innerHeight - (document.querySelector(".tabbar")?.offsetHeight || 70) - 50;
-    if (drag.lastY < edge) scrollBy(0, -Math.ceil((edge - drag.lastY) / 6));
-    else if (drag.lastY > bottomEdge) scrollBy(0, Math.ceil((drag.lastY - bottomEdge) / 6));
+    // only scroll once you've dragged toward that edge (grabbing a row near the bottom shouldn't scroll)
+    if (drag.lastY < edge && drag.lastY < drag.startY - 10) scrollBy(0, -Math.ceil((edge - drag.lastY) / 6));
+    else if (drag.lastY > bottomEdge && drag.lastY > drag.startY + 10) scrollBy(0, Math.ceil((drag.lastY - bottomEdge) / 6));
     moveDrag();
     requestAnimationFrame(tick);
   })();
@@ -1084,9 +1122,17 @@ function render() {
   if (!S.store) return;
   if (S.dragging) { S.renderPending = true; return; }
   const r = route();
-  document.body.classList.toggle("signed-out", !S.me);
-  if (!S.me) { $main.innerHTML = viewAuth(); return; }
-  const views = { feed: viewFeed, discover: viewDiscover, rank: viewRank, friends: viewFriends, me: viewMe, show: () => viewShow(r.arg), u: () => viewUser(r.arg) };
+  const guest = !S.me;
+  // Signed-out visitors can browse Discover and show pages; everything else asks them to join.
+  if (guest) {
+    if (!location.hash || location.hash === "#/") r.name = "discover";
+    else if (!["discover", "show", "join"].includes(r.name)) r.name = "join";
+  } else if (r.name === "join") r.name = "feed";
+  document.body.classList.toggle("signed-out", guest);
+  document.body.classList.toggle("on-join", r.name === "join");
+  const views = guest
+    ? { discover: viewDiscover, show: () => viewShow(r.arg), join: viewAuth }
+    : { feed: viewFeed, discover: viewDiscover, rank: viewRank, friends: viewFriends, me: viewMe, show: () => viewShow(r.arg), u: () => viewUser(r.arg) };
   const key = r.name + "/" + r.arg;
   // keep focus + caret in text inputs across re-renders
   const active = document.activeElement;
@@ -1105,7 +1151,9 @@ function render() {
   if (keepId) { const el = document.getElementById(keepId); if (el) { el.focus(); try { el.setSelectionRange(...caret); } catch {} } }
   if (key !== lastRoute) { window.scrollTo(0, 0); lastRoute = key; }
   document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === r.name || (r.name === "show" && a.dataset.tab === "discover") || (r.name === "u" && a.dataset.tab === "friends")));
-  document.getElementById("meBtn").innerHTML = avatar(S.me);
+  const $me = document.getElementById("meBtn");
+  if (guest) { $me.innerHTML = `<span class="btn small primary">Sign up</span>`; $me.href = "#/join"; $me.dataset.action = "join"; $me.setAttribute("aria-label", "Sign up or sign in"); }
+  else { $me.innerHTML = avatar(S.me); $me.href = "#/me"; delete $me.dataset.action; $me.setAttribute("aria-label", "Your profile"); }
   const fo = viewFaceoff() || viewMoveConfirm();
   const $ov = document.getElementById("overlay");
   if ($ov.dataset.html !== fo) { $ov.innerHTML = fo; $ov.dataset.html = fo; }
@@ -1145,6 +1193,10 @@ document.addEventListener("click", async (e) => {
   try {
     switch (a) {
       case "auth-tab": S.authTab = el.dataset.tab; render(); break;
+      case "join":
+        if (location.hash.startsWith("#/show/")) S.pendingHash = location.hash;
+        S.authTab = el.dataset.tab || "up";
+        break;
       case "back": if (inAppNavs > 0) { e.preventDefault(); history.back(); } break; // otherwise the link's own href is used
       case "draft-status": d.status = el.dataset.status; render(); break;
       case "draft-ww": {
@@ -1334,7 +1386,7 @@ document.addEventListener("click", async (e) => {
         if (mode === "demo" && !confirm("Erase the demo data on this device?")) return;
         await S.store.signOut();
         Object.assign(S, { me: null, friends: [], logs: [], myLogs: new Map(), drafts: new Map(), stats: {} });
-        location.hash = "#/feed";
+        location.hash = "#/discover";
         if (mode === "demo") location.reload();
         render();
         break;
@@ -1475,12 +1527,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
 (async function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   document.getElementById("demoRibbon").hidden = mode !== "demo";
-  // opened from a shared link? remember where to go once signed in
-  if (/^#\/(show|u)\//.test(location.hash)) {
-    S.pendingHash = location.hash;
-    const m = location.hash.match(/^#\/show\/(.+)$/);
-    if (m) getShow(decodeURIComponent(m[1])).then((x) => { if (x) { addShows([x]); if (!S.me) render(); } }).catch(() => {});
-  }
+  // a shared friend link (#/u/…) needs an account; come back to it after signing in
+  if (/^#\/u\//.test(location.hash)) S.pendingHash = location.hash;
   try {
     S.store = await createStore();
     S.me = await S.store.init();
@@ -1491,6 +1539,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
       render();
     });
     if (S.me) { await afterSignIn(); S.pendingHash = null; }
+    else { loadEdits().then(render); loadCatalog(); } // browsing without an account
   } catch (err) {
     console.error(err);
     $main.innerHTML = `<div class="empty"><div class="empty-art">📡</div><h2>Can't connect</h2><p class="muted">${esc(err.message || err)}</p><p class="muted small">If you just set up Supabase, make sure you ran supabase.sql.</p><button class="btn primary" onclick="location.reload()">Try again</button></div>`;

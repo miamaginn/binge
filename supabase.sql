@@ -178,12 +178,14 @@ grant select, insert, update, delete on public.tv_recs to authenticated;
 
 alter table public.tv_show_edits enable row level security;
 drop policy if exists "show edits: signed-in can read"  on public.tv_show_edits;
+drop policy if exists "show edits: anyone can read"     on public.tv_show_edits;
 drop policy if exists "show edits: add your own"        on public.tv_show_edits;
 drop policy if exists "show edits: undo your own"       on public.tv_show_edits;
-create policy "show edits: signed-in can read" on public.tv_show_edits for select to authenticated using (true);
+create policy "show edits: anyone can read"    on public.tv_show_edits for select to anon, authenticated using (true);
 create policy "show edits: add your own"       on public.tv_show_edits for insert to authenticated with check (user_id = auth.uid());
 create policy "show edits: undo your own"      on public.tv_show_edits for delete to authenticated using (user_id = auth.uid());
 grant select, insert, delete on public.tv_show_edits to authenticated;
+grant select on public.tv_show_edits to anon; -- people browsing without an account see corrected info
 
 grant select on public.tv_shows to anon;
 grant select, insert, update, delete on public.tv_profiles, public.tv_friendships, public.tv_shows, public.tv_logs to authenticated;
