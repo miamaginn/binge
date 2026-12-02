@@ -1536,7 +1536,20 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
 
 // ───────────────────────── boot ─────────────────────────
 (async function boot() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    // When a new version of the app is published, switch to it right away
+    // (otherwise the saved copy keeps running until the next launch).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !reloading) { reloading = true; location.reload(); }
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.update().catch(() => {});
+      // also check when the app comes back from the background
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
   document.getElementById("demoRibbon").hidden = mode !== "demo";
   // a shared friend link (#/u/…) needs an account; come back to it after signing in
   if (/^#\/u\//.test(location.hash)) S.pendingHash = location.hash;
