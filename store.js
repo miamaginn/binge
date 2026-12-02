@@ -164,7 +164,7 @@ async function supabaseStore() {
     async stats(showIds) {
       if (!showIds.length) return {};
       const rows = ok(await sb.rpc("tv_show_stats", { ids: showIds }));
-      return Object.fromEntries(rows.map((r) => [r.show_id, { avg: +r.avg, count: +r.count }]));
+      return Object.fromEntries(rows.map((r) => [r.show_id, { avg: r.avg == null ? null : +r.avg, count: +r.count }]));
     },
     seedDemo() {},
   };

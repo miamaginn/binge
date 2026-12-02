@@ -12,6 +12,11 @@ export const SUPABASE_KEY = "sb_publishable_XNOxRgeh7tQgw5Mjsp2uiA_K8Owq4ev";
 
 export const APP_NAME = "Binge";
 
+// A show's "Everyone" average only appears once this many people have rated it,
+// so one person's 5 stars doesn't make a show 5 stars overall.
+// (The database enforces 3 as well — see tv_show_stats in supabase.sql.)
+export const MIN_RATINGS = 3;
+
 // Shows that appear on Discover before anyone has searched for anything.
 // Each one is looked up on TVmaze (free show database) the first time the app
 // opens. `platform` is optional and overrides what TVmaze says — handy because

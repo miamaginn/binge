@@ -1,6 +1,6 @@
 import { createStore, mode, scoreOf } from "./store.js";
 import { loadStarters, searchShows, getShow, PLATFORMS, LENGTHS, DECADES } from "./catalog.js";
-import { APP_NAME } from "./config.js";
+import { APP_NAME, MIN_RATINGS } from "./config.js";
 
 // ───────────────────────── state ─────────────────────────
 const S = {
@@ -97,6 +97,17 @@ function showMeta(show) {
   return bits.join(" · ");
 }
 
+// Everyone's average, only once enough people have rated the show
+function globalStats(id) {
+  const st = S.stats[id];
+  return st && st.avg != null && st.count >= MIN_RATINGS ? st : null;
+}
+// "Everyone" score tile; below the minimum it says how many ratings it has so far
+function everyoneTile(n) {
+  if (n.all) return `<div class="tile"><span class="tile-label">Everyone (${n.all.count})</span><span class="tile-num">${fmt(n.all.avg)}</span>${stars(n.all.avg, { size: "sm" })}</div>`;
+  return `<div class="tile" title="An overall score appears once ${MIN_RATINGS} people have rated this show"><span class="tile-label">Everyone</span><span class="tile-num">–</span><span class="small muted">${n.allCount} of ${MIN_RATINGS} ratings</span></div>`;
+}
+
 // friend + everyone numbers for one show
 function showNumbers(id) {
   const fids = friendIds();
@@ -107,7 +118,8 @@ function showNumbers(id) {
     friendLogs,
     friendAvg: avg(fScores),
     friendRated: fScores.length,
-    all: S.stats[id] || null,
+    all: globalStats(id), // null until MIN_RATINGS people have rated it
+    allCount: S.stats[id]?.count || 0,
   };
 }
 
@@ -388,7 +400,7 @@ function applyFilters(list) {
     (!f.friends || !S.me || S.logs.some((l) => l.showId === s.id && fids.has(l.userId)))
   );
   const sorters = {
-    overall: (a, b) => (S.stats[b.id]?.avg ?? -1) - (S.stats[a.id]?.avg ?? -1) || (b.rating || 0) - (a.rating || 0),
+    overall: (a, b) => (globalStats(b.id)?.avg ?? -1) - (globalStats(a.id)?.avg ?? -1) || (b.rating || 0) - (a.rating || 0),
     friends: (a, b) => (showNumbers(b.id).friendAvg ?? -1) - (showNumbers(a.id).friendAvg ?? -1),
     newest: (a, b) => (b.year || 0) - (a.year || 0),
     az: (a, b) => a.name.localeCompare(b.name),
@@ -450,7 +462,7 @@ function showCard(s) {
     <div class="sc-meta">${esc(showMeta(s))}</div>
     <div class="sc-scores">
       <span title="Friends' average">👯 ${n.friendRated ? fmt(n.friendAvg) : "–"}</span>
-      <span title="Everyone's average">🌍 ${n.all ? fmt(n.all.avg) : "–"}</span>
+      <span title="${n.all ? `Everyone's average (${n.all.count} ratings)` : `Needs ${MIN_RATINGS} ratings for an overall score`}">🌍 ${n.all ? fmt(n.all.avg) : "–"}</span>
     </div>
   </a>`;
 }
@@ -490,7 +502,7 @@ function viewShow(id) {
     <div class="score-tiles">
       <div class="tile"><span class="tile-label">You</span><span class="tile-num">${fmt(myScore)}</span>${stars(myScore, { size: "sm" })}</div>
       <div class="tile"><span class="tile-label">Friends${n.friendRated ? ` (${n.friendRated})` : ""}</span><span class="tile-num">${fmt(n.friendAvg)}</span>${stars(n.friendAvg, { size: "sm" })}</div>
-      <div class="tile"><span class="tile-label">Everyone${n.all ? ` (${n.all.count})` : ""}</span><span class="tile-num">${fmt(n.all?.avg)}</span>${stars(n.all?.avg, { size: "sm" })}</div>
+      ${everyoneTile(n)}
     </div>
 
     ${s.summary ? `<p class="summary">${esc(s.summary)}</p>` : ""}
@@ -622,7 +634,7 @@ function viewShowGuest(s, n, statusText) {
     ${showHead(s, statusText)}
     ${correctionLine(s)}
     <div class="score-tiles">
-      <div class="tile"><span class="tile-label">Everyone${n.all ? ` (${n.all.count})` : ""}</span><span class="tile-num">${fmt(n.all?.avg)}</span>${stars(n.all?.avg, { size: "sm" })}</div>
+      ${everyoneTile(n)}
       <a class="tile tile-cta" href="#/join" data-action="join"><span class="tile-label">You</span><span class="tile-num">＋</span><span class="small">Rate it</span></a>
       <a class="tile tile-cta" href="#/join" data-action="join"><span class="tile-label">Friends</span><span class="tile-num">👯</span><span class="small">See theirs</span></a>
     </div>

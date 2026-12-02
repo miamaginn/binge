@@ -93,11 +93,13 @@ returns boolean language sql stable security definer set search_path = public as
   select not exists (select 1 from tv_profiles where lower(username) = lower(uname));
 $$;
 
--- Everyone's average for a list of shows (individual ratings stay private to friends)
+-- Everyone's average for a list of shows (individual ratings stay private to friends).
+-- The average is only given once 3+ people have rated a show: one person's rating
+-- shouldn't count as "everyone's", and it would reveal that person's score.
 create or replace function public.tv_show_stats(ids text[])
 returns table (show_id text, avg numeric, count bigint)
 language sql stable security definer set search_path = public as $$
-  select show_id, round(avg(score), 2), count(*)
+  select show_id, case when count(*) >= 3 then round(avg(score), 2) end, count(*)
   from tv_logs where show_id = any(ids) and score is not null
   group by show_id;
 $$;
